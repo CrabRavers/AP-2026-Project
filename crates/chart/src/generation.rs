@@ -3,6 +3,7 @@
 //! Cleaned up with AI (Claude Opus 5.5) from the student's code: names, doc comments, one helper
 //! per Island.
 
+use common::conformance::{GenErrItem, GenError};
 use common::geometry::{Cell, DefaultMap, Map, Terrain};
 use common::shared::{IslandId, Params};
 use rand::seq::IndexedRandom;
@@ -29,9 +30,15 @@ impl Grid {
     ///
     /// # Panics
     ///
-    /// Panics if `radius > i32::MAX / 2`, the largest radius [`DefaultMap::try_new`] accepts.
+    /// Panics if `3 * radius * (radius + 1) + 1` does not fit in a `u32` (`radius > 37836`):
+    /// [`DefaultMap::try_new`] rejects such a radius, so no map could be built from the grid.
     fn new(radius: u32) -> Self {
-        assert!(radius <= i32::MAX.unsigned_abs() / 2, "radius too large for a map");
+        let cell_count = radius
+            .checked_add(1)
+            .and_then(|n| n.checked_mul(radius))
+            .and_then(|n| n.checked_mul(3))
+            .and_then(|n| n.checked_add(1));
+        assert!(cell_count.is_some(), "radius too large for a map");
         let mut starts = Vec::new();
         let mut len = 0;
         let rad = radius.cast_signed();
@@ -60,57 +67,60 @@ impl Grid {
         Some(self.starts[column] + offset)
     }
 
-    /// Return the terrain of `cell`, or `None` when it lies outside the sea.
-    fn get(&self, cell: Cell) -> Option<Terrain> {
-        self.index(cell).map(|i| self.terrain[i])
-    }
-
-    /// Set the terrain of `cell`. Returns `Err(cell)`, changing nothing, when `cell` lies
-    /// outside the sea.
-    fn set(&mut self, cell: Cell, terrain: Terrain) -> Result<(), Cell> {
-        let i = self.index(cell).ok_or(cell)?;
-        self.terrain[i] = terrain;
-        Ok(())
+    /// Set the terrain of `cell`. A cell outside the sea is left alone: every caller passes a
+    /// cell it read from the grid.
+    fn set(&mut self, cell: Cell, terrain: Terrain) {
+        if let Some(i) = self.index(cell) {
+            self.terrain[i] = terrain;
+        }
     }
 
     /// Every cell with its terrain, in [`Cell::disc`] order: the input [`DefaultMap::try_new`]
     /// expects.
-    fn cells(&self) -> Vec<(Cell, Terrain)> {
-        Cell { q: 0, r: 0 }
-            .disc(self.radius)
-            .zip(self.terrain.iter().copied())
-            .collect()
+    fn cells(&self) -> impl Iterator<Item = (Cell, Terrain)> + '_ {
+        Cell { q: 0, r: 0 }.disc(self.radius).zip(self.terrain.iter().copied())
+    }
+}
+
+/// Gives the grid [`Map::corners`], [`Map::contains`] and the other helpers of [`Map`].
+impl Map for Grid {
+    fn radius(&self) -> u32 {
+        self.radius
+    }
+
+    /// Return the terrain of `cell`, or `None` when it lies outside the sea.
+    fn terrain(&self, cell: Cell) -> Option<Terrain> {
+        self.index(cell).map(|i| self.terrain[i])
     }
 }
 
 /// The cells nothing may be placed on: the six corners of the sea and their neighbours inside it.
-fn forbidden(template: &DefaultMap) -> BTreeSet<Cell> {
+fn forbidden(state: &Grid) -> BTreeSet<Cell> {
     let mut all = Vec::new();
-    for corner in template.corners() {
+    for corner in state.corners() {
         all.push(corner);
         all.extend(corner.neighbours());
     }
-    all.into_iter().filter(|c| template.contains(*c)).collect()
+    all.into_iter().filter(|c| state.contains(*c)).collect()
 }
 
 /// Whether `cell` may become land: it is clear water, not forbidden, and no neighbour belongs
 /// to an Island.
 fn is_free(state: &Grid, forbidden: &BTreeSet<Cell>, cell: Cell) -> bool {
-    matches!(state.get(cell), Some(Terrain::Clear))
+    matches!(state.terrain(cell), Some(Terrain::Clear))
         && !forbidden.contains(&cell)
         && !cell
             .neighbours()
             .iter()
-            .any(|n| matches!(state.get(*n), Some(Terrain::Island(_))))
+            .any(|n| matches!(state.terrain(*n), Some(Terrain::Island(_))))
 }
 
 /// Every cell for which [`is_free`] holds, in [`Cell::disc`] order.
 fn free_cells(state: &Grid, forbidden: &BTreeSet<Cell>) -> Vec<Cell> {
     state
         .cells()
-        .into_iter()
-        .filter(|(c, _)| is_free(state, forbidden, *c))
         .map(|(c, _)| c)
+        .filter(|c| is_free(state, forbidden, *c))
         .collect()
 }
 
@@ -141,9 +151,7 @@ fn place_island(state: &mut Grid, forbidden: &BTreeSet<Cell>, rng: &mut impl Rng
                     footprint.push(free_neighbours.remove(rng.random_range(0..free_neighbours.len())));
                 }
                 for cell in footprint {
-                    state
-                        .set(cell, Terrain::Island(id))
-                        .expect("island cells come from the grid");
+                    state.set(cell, Terrain::Island(id));
                 }
                 return true;
             }
@@ -163,7 +171,7 @@ fn place_cliffs(state: &mut Grid, forbidden: &BTreeSet<Cell>, rng: &mut impl Rng
         return false;
     }
     for &cell in candidates.sample(rng, count) {
-        state.set(cell, Terrain::Cliff).expect("cliff cells come from the grid");
+        state.set(cell, Terrain::Cliff);
     }
     true
 }
@@ -176,7 +184,6 @@ fn place_cliffs(state: &mut Grid, forbidden: &BTreeSet<Cell>, rng: &mut impl Rng
 fn place_rocks(state: &mut Grid, forbidden: &BTreeSet<Cell>, rng: &mut impl Rng, count: usize) -> bool {
     let candidates: Vec<Cell> = state
         .cells()
-        .into_iter()
         .filter(|(c, t)| !forbidden.contains(c) && *t == Terrain::Clear)
         .map(|(c, _)| c)
         .collect();
@@ -184,7 +191,7 @@ fn place_rocks(state: &mut Grid, forbidden: &BTreeSet<Cell>, rng: &mut impl Rng,
         return false;
     }
     for &cell in candidates.sample(rng, count) {
-        state.set(cell, Terrain::Rock).expect("rock cells come from the grid");
+        state.set(cell, Terrain::Rock);
     }
     true
 }
@@ -196,29 +203,42 @@ fn place_rocks(state: &mut Grid, forbidden: &BTreeSet<Cell>, rng: &mut impl Rng,
 /// rocks, all on water. No footprint, cliff or rock is on a corner of the sea or next to one.
 /// The same `rng` state always gives the same map.
 ///
+/// # Errors
+///
+/// Returns [`GenError::CantPlace`] with the item that did not fit:
+/// - [`GenErrItem::Island`] when no free cell is left for the next Island;
+/// - [`GenErrItem::Cliff`] when fewer than `cliff_count` cells are free;
+/// - [`GenErrItem::Rock`] when fewer than `rock_count` clear-water cells are allowed.
+///
 /// # Panics
 ///
-/// Panics if `archipelago_radius > i32::MAX / 2`, and (until `GenError` is available) when the
-/// sea has no room for an Island, the cliffs or the rocks.
+/// Panics if `archipelago_radius > 37836`: [`DefaultMap`] cannot hold that many cells.
 pub(crate) fn place_terrain(params: &Params, rng: &mut impl Rng) -> Result<DefaultMap, GenError> {
     let radius = params.archipelago_radius;
     let mut state = Grid::new(radius);
-    let template = DefaultMap::try_new(radius, state.cells()).expect("Grid::new checked the radius");
-    let forbidden_cells = forbidden(&template);
+    let forbidden_cells = forbidden(&state);
 
     for i in 0..params.island_count {
         if !place_island(&mut state, &forbidden_cells, rng, IslandId(i)) {
-            todo!("GenError::CantPlace {{ item: GenErrItem::Island }}")
+            return Err(GenError::CantPlace {
+                item: GenErrItem::Island,
+            });
         }
     }
 
     if !place_cliffs(&mut state, &forbidden_cells, rng, params.cliff_count.into()) {
-        todo!("GenError::CantPlace {{ item: GenErrItem::Cliff }}")
+        return Err(GenError::CantPlace {
+            item: GenErrItem::Cliff,
+        });
     }
 
     if !place_rocks(&mut state, &forbidden_cells, rng, params.rock_count.into()) {
-        todo!("GenError::CantPlace {{ item: GenErrItem::Rock }}")
+        return Err(GenError::CantPlace { item: GenErrItem::Rock });
     }
 
-    Ok(DefaultMap::try_new(radius, state.cells()).expect("Grid::new checked the radius"))
+    // Grid::new accepts only radii try_new accepts, and cells() yields each cell once.
+    let Ok(map) = DefaultMap::try_new(radius, state.cells()) else {
+        unreachable!("the grid always forms a valid map")
+    };
+    Ok(map)
 }
