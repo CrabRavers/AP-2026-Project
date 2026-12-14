@@ -45,6 +45,16 @@ dependencies = [
 [[package]]
 name = "ap-2026-common-code-conformance"
 version = "0.1.0"
+dependencies = [
+ "ap-2026-common-code-clues",
+ "ap-2026-common-code-geometry",
+ "ap-2026-common-code-islandtrait",
+ "ap-2026-common-code-messages",
+ "ap-2026-common-code-shared",
+ "ap-2026-common-code-views",
+ "rand",
+ "thiserror",
+]
 
 [[package]]
 name = "ap-2026-common-code-geometry"
@@ -74,6 +84,14 @@ dependencies = [
 [[package]]
 name = "ap-2026-common-code-messages"
 version = "0.1.0"
+dependencies = [
+ "ap-2026-common-code-clues",
+ "ap-2026-common-code-geometry",
+ "ap-2026-common-code-logging",
+ "ap-2026-common-code-shared",
+ "ap-2026-common-code-views",
+ "crossbeam-channel",
+]
 
 [[package]]
 name = "ap-2026-common-code-shared"
@@ -82,6 +100,11 @@ version = "0.1.0"
 [[package]]
 name = "ap-2026-common-code-shiptrait"
 version = "0.1.0"
+dependencies = [
+ "ap-2026-common-code-geometry",
+ "ap-2026-common-code-messages",
+ "crossbeam-channel",
+]
 
 [[package]]
 name = "ap-2026-common-code-views"
