@@ -201,7 +201,9 @@ fn place_rocks(state: &mut Grid, forbidden: &BTreeSet<Cell>, rng: &mut impl Rng,
 /// Every footprint has 1–3 connected cells and no two footprints touch. There are exactly
 /// `cliff_count` cliffs, one cell each, none touching a footprint, and exactly `rock_count`
 /// rocks, all on water. No footprint, cliff or rock is on a corner of the sea or next to one.
-/// The same `rng` state always gives the same map.
+/// The same `rng` state always gives the same map. `Chart::generate` passes the generation
+/// stream of [`crate::seeds::derive`], after [`crate::params::check_params`] has accepted
+/// `params`.
 ///
 /// # Errors
 ///
@@ -212,7 +214,9 @@ fn place_rocks(state: &mut Grid, forbidden: &BTreeSet<Cell>, rng: &mut impl Rng,
 ///
 /// # Panics
 ///
-/// Panics if `archipelago_radius > 37836`: [`DefaultMap`] cannot hold that many cells.
+/// Panics if `archipelago_radius > 37836` (`MAX_RADIUS` in `params.rs`): [`DefaultMap`] cannot
+/// hold that many cells. [`crate::params::check_params`] refuses such a radius with an error, so
+/// the panic is never reached when it runs first.
 pub(crate) fn place_terrain(params: &Params, rng: &mut impl Rng) -> Result<DefaultMap, GenError> {
     let radius = params.archipelago_radius;
     let mut state = Grid::new(radius);
