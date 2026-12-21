@@ -124,41 +124,125 @@ fn free_cells(state: &Grid, forbidden: &BTreeSet<Cell>) -> Vec<Cell> {
         .collect()
 }
 
+/// The cells where an Island may still go, kept up to date while footprints are placed.
+///
+/// Holds exactly the cells for which [`is_free`] holds, provided the grid changes only through
+/// [`place_island`] with this list. Placing a footprint can make busy only the footprint and its
+/// neighbours, and [`place_island`] removes exactly those, so the list never has to be rebuilt:
+/// placing `n` Islands costs one scan of the sea instead of `n`.
+///
+/// Picking the `k`-th cell, testing a cell and removing one take constant time. The order of
+/// `cells` depends only on the rng draws, so the result stays deterministic (main §10.1).
+#[derive(Clone, Debug)]
+struct FreeList {
+    /// The free cells, in the order the shuffles of [`place_island`] left them.
+    cells: Vec<Cell>,
+    /// For each cell of the grid, by [`Grid::index`], its position in `cells`, or `None` when it
+    /// is not free.
+    position: Vec<Option<usize>>,
+}
+
+impl FreeList {
+    /// The free cells of `state`, in [`Cell::disc`] order.
+    fn new(state: &Grid, forbidden: &BTreeSet<Cell>) -> Self {
+        let cells = free_cells(state, forbidden);
+        let mut position = vec![None; state.terrain.len()];
+        for (at, cell) in cells.iter().enumerate() {
+            if let Some(slot) = state.index(*cell).and_then(|i| position.get_mut(i)) {
+                *slot = Some(at);
+            }
+        }
+        Self { cells, position }
+    }
+
+    /// Whether `cell` is in the list. `false` for a cell outside the sea of `state`.
+    fn contains(&self, state: &Grid, cell: Cell) -> bool {
+        state
+            .index(cell)
+            .and_then(|i| self.position.get(i))
+            .is_some_and(Option::is_some)
+    }
+
+    /// Record that `cells[at]` is now stored at position `at`.
+    fn track(&mut self, state: &Grid, at: usize) {
+        let slot = self
+            .cells
+            .get(at)
+            .and_then(|cell| state.index(*cell))
+            .and_then(|i| self.position.get_mut(i));
+        if let Some(slot) = slot {
+            *slot = Some(at);
+        }
+    }
+
+    /// Exchange the cells at positions `a` and `b`. Out-of-range positions are ignored.
+    fn swap(&mut self, state: &Grid, a: usize, b: usize) {
+        if a < self.cells.len() && b < self.cells.len() {
+            self.cells.swap(a, b);
+            self.track(state, a);
+            self.track(state, b);
+        }
+    }
+
+    /// Remove `cell` from the list. Nothing happens when it is not in it.
+    ///
+    /// The last cell moves into the hole, so the others keep their positions.
+    fn remove(&mut self, state: &Grid, cell: Cell) {
+        let taken = state
+            .index(cell)
+            .and_then(|i| self.position.get_mut(i))
+            .and_then(Option::take);
+        if let Some(at) = taken {
+            self.cells.swap_remove(at);
+            self.track(state, at);
+        }
+    }
+}
+
 /// Place the footprint of Island `id`: a seed and up to two of its neighbours, all free.
 ///
 /// Tries a random size first; when no seed has enough free neighbours, retries with a smaller
 /// limit. A footprint of one cell always fits, so this only fails when no cell is free.
 /// Returns `false`, changing nothing, in that case.
-fn place_island(state: &mut Grid, forbidden: &BTreeSet<Cell>, rng: &mut impl Rng, id: IslandId) -> bool {
-    let candidates = free_cells(state, forbidden);
-    if candidates.is_empty() {
+///
+/// `free` must hold the free cells of `state` (see [`FreeList`]); on success the footprint and its
+/// neighbours are removed from it, so it still does. Each size limit tries the seeds in random
+/// order, without repetition, by shuffling `free` in place (a partial Fisher–Yates shuffle).
+fn place_island(state: &mut Grid, free: &mut FreeList, rng: &mut impl Rng, id: IslandId) -> bool {
+    if free.cells.is_empty() {
         return false;
     }
     for size_limit in (1..=MAX_ISLAND_SIZE).rev() {
         let size = rng.random_range(1..=size_limit);
-        let mut seeds = candidates.clone();
-        while !seeds.is_empty() {
-            let index = rng.random_range(0..seeds.len());
-            let seed = seeds[index];
+        for tried in 0..free.cells.len() {
+            // Bring an untried seed, chosen at random, to position `tried`.
+            let pick = rng.random_range(tried..free.cells.len());
+            free.swap(state, tried, pick);
+            let seed = free.cells[tried];
             let mut free_neighbours: Vec<Cell> = seed
                 .neighbours()
                 .into_iter()
-                .filter(|c| is_free(state, forbidden, *c))
+                .filter(|c| free.contains(state, *c))
                 .collect();
             if free_neighbours.len() + 1 >= size {
                 let mut footprint = vec![seed];
                 for _ in 1..size {
                     footprint.push(free_neighbours.remove(rng.random_range(0..free_neighbours.len())));
                 }
-                for cell in footprint {
+                for &cell in &footprint {
                     state.set(cell, Terrain::Island(id));
+                }
+                for cell in footprint {
+                    free.remove(state, cell);
+                    for neighbour in cell.neighbours() {
+                        free.remove(state, neighbour);
+                    }
                 }
                 return true;
             }
-            seeds.swap_remove(index);
         }
     }
-    unreachable!("a non-empty candidate list always fits a one-cell footprint")
+    unreachable!("a non-empty free list always fits a one-cell footprint")
 }
 
 /// Turn `count` distinct free cells, chosen at random, into [`Terrain::Cliff`].
@@ -221,9 +305,10 @@ pub(crate) fn place_terrain(params: &Params, rng: &mut impl Rng) -> Result<Defau
     let radius = params.archipelago_radius;
     let mut state = Grid::new(radius);
     let forbidden_cells = forbidden(&state);
+    let mut free = FreeList::new(&state, &forbidden_cells);
 
     for i in 0..params.island_count {
-        if !place_island(&mut state, &forbidden_cells, rng, IslandId(i)) {
+        if !place_island(&mut state, &mut free, rng, IslandId(i)) {
             return Err(GenError::CantPlace {
                 item: GenErrItem::Island,
             });
