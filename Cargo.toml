@@ -6,6 +6,7 @@ exclude = ["common"]
 [workspace.dependencies]
 common = { package = "ap-2026-common-code", path = "common" }
 crossbeam-channel = "0.5"
+rand = "0.10.3"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
