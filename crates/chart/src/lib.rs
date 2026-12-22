@@ -3,6 +3,8 @@
 #![deny(unsafe_code)]
 #![deny(clippy::pedantic)]
 
+#[allow(dead_code, reason = "called by Chart::generate, which is not written yet")]
+mod generation;
 #[cfg_attr(
     not(test),
     expect(dead_code, reason = "called by Chart::generate, which is not written yet")

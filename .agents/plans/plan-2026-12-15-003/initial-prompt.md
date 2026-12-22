@@ -1,0 +1,1 @@
+I have to do the testing part of generation. Explain how to write tests, the testing best practices and everything I need to write perfect tests. Then start planning what to test to get full coverage.
