@@ -95,7 +95,7 @@ impl Map for Grid {
 }
 
 /// The cells nothing may be placed on: the six corners of the sea and their neighbours inside it.
-fn forbidden(state: &Grid) -> BTreeSet<Cell> {
+fn forbidden(state: &impl Map) -> BTreeSet<Cell> {
     let mut all = Vec::new();
     for corner in state.corners() {
         all.push(corner);
@@ -288,13 +288,10 @@ fn place_rocks(state: &mut Grid, forbidden: &BTreeSet<Cell>, rng: &mut impl Rng,
 /// Returns `false` when there is no clear water at all. Never panics.
 ///
 /// Written by the student. Cleaned up with AI (Claude Opus 5.6): this doc comment, the `unwrap` and
-/// the `clone`s removed. Prompt: "ho tolto forbidden, dai un occhio, il punto 2 e 3 sistemalo te".
-fn water_connectivity_check(state: &Grid) -> bool {
-    let mut water_cells: BTreeSet<Cell> = state
-        .cells()
-        .filter(|(_, t)| *t == Terrain::Clear)
-        .map(|(c, _)| c)
-        .collect();
+/// the `clone`s removed, any [`Map`] accepted. Prompts: "ho tolto forbidden, dai un occhio, il punto
+/// 2 e 3 sistemalo te"; then "cambia le firme come dovrebbero essere".
+fn water_connectivity_check(state: &impl Map) -> bool {
+    let mut water_cells: BTreeSet<Cell> = state.clear_cells().collect();
     let Some(&start) = water_cells.last() else {
         return false;
     };
