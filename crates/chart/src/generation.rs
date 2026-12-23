@@ -115,6 +115,17 @@ fn is_free(state: &Grid, forbidden: &BTreeSet<Cell>, cell: Cell) -> bool {
             .any(|n| matches!(state.terrain(*n), Some(Terrain::Island(_))))
 }
 
+/// Whether the Treasure may lie in `cell` (main §2.3 step 7): it is clear water, not forbidden, and
+/// no neighbour is land.
+///
+/// Stricter than [`is_free`], which looks only for Islands around the cell: a cliff is land too. A
+/// rock is water, so a cell next to one is accepted.
+fn is_free_for_treasure(state: &impl Map, forbidden: &BTreeSet<Cell>, cell: Cell) -> bool {
+    matches!(state.terrain(cell), Some(Terrain::Clear))
+        && !forbidden.contains(&cell)
+        && !cell.neighbours().iter().any(|n| state.is_land(*n))
+}
+
 /// Every cell for which [`is_free`] holds, in [`Cell::disc`] order.
 fn free_cells(state: &Grid, forbidden: &BTreeSet<Cell>) -> Vec<Cell> {
     state
@@ -278,6 +289,19 @@ fn place_rocks(state: &mut Grid, forbidden: &BTreeSet<Cell>, rng: &mut impl Rng,
         state.set(cell, Terrain::Rock);
     }
     true
+}
+
+/// Choose the Treasure's cell at random among those for which [`is_free_for_treasure`] holds, each
+/// equally likely (main §2.3 step 7). Returns `None` when there is none.
+///
+/// The map is not changed: the Treasure is not a terrain, and every Ship sees the map. The
+/// candidates are in [`Cell::disc`] order, so the same `rng` state always gives the same cell.
+fn choose_treasure(state: &impl Map, forbidden: &BTreeSet<Cell>, rng: &mut impl Rng) -> Option<Cell> {
+    let candidates: Vec<Cell> = state
+        .clear_cells()
+        .filter(|c| is_free_for_treasure(state, forbidden, *c))
+        .collect();
+    candidates.choose(rng).copied()
 }
 
 /// Whether the water is connected by clear water alone (main §2.3 step 6): every
