@@ -1,4 +1,5 @@
-//! Steps 3–5 of main §2.3: place the Islands' footprints, the cliffs and the rocks.
+//! Steps 3–7 of main §2.3: place the Islands' footprints, the cliffs and the rocks, check that the
+//! water is connected and choose the Treasure's cell. [`generate_map`] runs them all.
 //!
 //! Cleaned up with AI (Claude Opus 5.5) from the student's code: names, doc comments, one helper
 //! per Island.
@@ -12,6 +13,14 @@ use std::collections::BTreeSet;
 
 /// Largest number of cells in an Island's footprint (main §10.2).
 const MAX_ISLAND_SIZE: usize = 3;
+
+/// How many seas [`generate_map`] draws at most, when steps 6 or 7 keep failing.
+///
+/// Main §2.3 asks for a bound but does not give one: 100 is our choice. With params that fail 62 % of
+/// the time (120 rocks on the default sea), 100 failures in a row have a probability of about 10^-21.
+/// On more crowded seas an error does not prove that no valid sea exists: with 170 rocks more than
+/// half of the seeds give an error, the others a valid sea.
+const MAX_ATTEMPTS: usize = 100;
 
 /// The terrain of every cell of the sea while generation is still placing land and rocks.
 ///
@@ -334,9 +343,8 @@ fn water_connectivity_check(state: &impl Map) -> bool {
 /// Every footprint has 1–3 connected cells and no two footprints touch. There are exactly
 /// `cliff_count` cliffs, one cell each, none touching a footprint, and exactly `rock_count`
 /// rocks, all on water. No footprint, cliff or rock is on a corner of the sea or next to one.
-/// The same `rng` state always gives the same map. `Chart::generate` passes the generation
-/// stream of [`crate::seeds::derive`], after [`crate::params::check_params`] has accepted
-/// `params`.
+/// The same `rng` state always gives the same map. The water may still be disconnected:
+/// [`generate_map`] checks it.
 ///
 /// # Errors
 ///
@@ -350,7 +358,7 @@ fn water_connectivity_check(state: &impl Map) -> bool {
 /// Panics if `archipelago_radius > 37836` (`MAX_RADIUS` in `params.rs`): [`DefaultMap`] cannot
 /// hold that many cells. [`crate::params::check_params`] refuses such a radius with an error, so
 /// the panic is never reached when it runs first.
-pub(crate) fn place_terrain(params: &Params, rng: &mut impl Rng) -> Result<DefaultMap, GenError> {
+fn place_terrain(params: &Params, rng: &mut impl Rng) -> Result<DefaultMap, GenError> {
     let radius = params.archipelago_radius;
     let mut state = Grid::new(radius);
     let forbidden_cells = forbidden(&state);
@@ -379,6 +387,53 @@ pub(crate) fn place_terrain(params: &Params, rng: &mut impl Rng) -> Result<Defau
         unreachable!("the grid always forms a valid map")
     };
     Ok(map)
+}
+
+/// Steps 3–7 of main §2.3: a sea whose water is connected by clear water alone, with the Treasure's
+/// cell.
+///
+/// The map obeys every rule of [`place_terrain`] and passes [`water_connectivity_check`]; the cell is
+/// one [`choose_treasure`] accepts on it. A sea that fails step 6 or 7 is thrown away and a new one
+/// is drawn from the same `rng`, at most [`MAX_ATTEMPTS`] times. The same `rng` state always gives
+/// the same map and cell.
+///
+/// `Chart::generate` passes the generation stream of [`crate::seeds::derive`], after
+/// [`crate::params::check_params`] has accepted `params`. If the Clues are not solvable (step 9), the
+/// caller calls this again with the same `rng`: it draws a new sea, which may be equal to the last
+/// one, so the caller needs its own bound. The cell is a secret: no Ship may learn it.
+///
+/// Written by the student. Doc comment by AI (Claude Opus 5.6). Prompts: "ok controlla sia tutto
+/// apposto e che non ci sia altro da modificare o da mettere pub(crate)"; then "correggi 1,2 e 4".
+///
+/// # Errors
+///
+/// - [`GenError::CantPlace`] with an Island, a cliff or a rock, at the first attempt where
+///   [`place_terrain`] fails: main §2.3 retries only steps 6, 7 and 9. On a crowded sea it may depend
+///   on the seed: another one may fit.
+/// - [`GenError::WaterNotConnected`] or [`GenError::CantPlace`] with [`GenErrItem::Treasure`] when
+///   every attempt failed: the reason of the last one.
+///
+/// # Panics
+///
+/// Panics if `archipelago_radius > 37836`, as [`place_terrain`] does.
+/// [`crate::params::check_params`] refuses such a radius first.
+pub(crate) fn generate_map(params: &Params, rng: &mut impl Rng) -> Result<(DefaultMap, Cell), GenError> {
+    let mut err = GenError::WaterNotConnected;
+    for _ in 0..MAX_ATTEMPTS {
+        let map = place_terrain(params, rng)?;
+        if !water_connectivity_check(&map) {
+            err = GenError::WaterNotConnected;
+            continue;
+        }
+        let forbidden_cells = forbidden(&map);
+        if let Some(treasure_cell) = choose_treasure(&map, &forbidden_cells, rng) {
+            return Ok((map, treasure_cell));
+        }
+        err = GenError::CantPlace {
+            item: GenErrItem::Treasure,
+        };
+    }
+    Err(err)
 }
 
 #[cfg(test)]
