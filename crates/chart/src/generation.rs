@@ -280,6 +280,34 @@ fn place_rocks(state: &mut Grid, forbidden: &BTreeSet<Cell>, rng: &mut impl Rng,
     true
 }
 
+/// Whether the water is connected by clear water alone (main §2.3 step 6): every
+/// [`Terrain::Clear`] cell can be reached from every other by moving between neighbours, without
+/// entering a rock or land.
+///
+/// Only clear cells count: a rock that no clear cell touches does not make the sea disconnected.
+/// Returns `false` when there is no clear water at all. Never panics.
+///
+/// Written by the student. Cleaned up with AI (Claude Opus 5.6): this doc comment, the `unwrap` and
+/// the `clone`s removed. Prompt: "ho tolto forbidden, dai un occhio, il punto 2 e 3 sistemalo te".
+fn water_connectivity_check(state: &Grid) -> bool {
+    let mut water_cells: BTreeSet<Cell> = state
+        .cells()
+        .filter(|(_, t)| *t == Terrain::Clear)
+        .map(|(c, _)| c)
+        .collect();
+    let Some(&start) = water_cells.last() else {
+        return false;
+    };
+    let mut stack = vec![start];
+    while let Some(cell) = stack.pop() {
+        if water_cells.contains(&cell) {
+            water_cells.remove(&cell);
+            stack.extend(cell.neighbours());
+        }
+    }
+    water_cells.is_empty()
+}
+
 /// Steps 3–5 of main §2.3: place `island_count` footprints, then cliffs and rocks.
 ///
 /// Every footprint has 1–3 connected cells and no two footprints touch. There are exactly
