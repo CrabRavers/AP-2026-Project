@@ -319,10 +319,6 @@ fn choose_treasure(state: &impl Map, forbidden: &BTreeSet<Cell>, rng: &mut impl 
 ///
 /// Only clear cells count: a rock that no clear cell touches does not make the sea disconnected.
 /// Returns `false` when there is no clear water at all. Never panics.
-///
-/// Written by the student. Cleaned up with AI (Claude Opus 5.6): this doc comment, the `unwrap` and
-/// the `clone`s removed, any [`Map`] accepted. Prompts: "ho tolto forbidden, dai un occhio, il punto
-/// 2 e 3 sistemalo te"; then "cambia le firme come dovrebbero essere".
 fn water_connectivity_check(state: &impl Map) -> bool {
     let mut water_cells: BTreeSet<Cell> = state.clear_cells().collect();
     let Some(&start) = water_cells.last() else {
@@ -401,9 +397,6 @@ fn place_terrain(params: &Params, rng: &mut impl Rng) -> Result<DefaultMap, GenE
 /// [`crate::params::check_params`] has accepted `params`. If the Clues are not solvable (step 9), the
 /// caller calls this again with the same `rng`: it draws a new sea, which may be equal to the last
 /// one, so the caller needs its own bound. The cell is a secret: no Ship may learn it.
-///
-/// Written by the student. Doc comment by AI (Claude Opus 5.6). Prompts: "ok controlla sia tutto
-/// apposto e che non ci sia altro da modificare o da mettere pub(crate)"; then "correggi 1,2 e 4".
 ///
 /// # Errors
 ///
