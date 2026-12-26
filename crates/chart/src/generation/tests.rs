@@ -4,6 +4,8 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 use std::collections::BTreeMap;
 
+mod clues;
+
 // Tests of main §2.3 steps 3–5, grouped as in .agents/plans/plan-2026-12-15-003/plan.md:
 // A `Grid` storage, B `forbidden`/`is_free`, C helper contracts, D properties (proptest),
 // E exact boundaries and errors, F determinism, G randomness and what the spec allows,
