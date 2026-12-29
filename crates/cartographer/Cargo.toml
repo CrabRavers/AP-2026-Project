@@ -2,8 +2,17 @@
 name = "cartographer"
 version = "0.1.0"
 edition = "2024"
+authors = ["Soranzo Andrea"]
 
 [dependencies]
+crossbeam-channel = { workspace = true }
+eframe = "0.38.1"
+egui = "0.38.1"
+egui_extras = { version = "0.38", features = ["all_loaders"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+env_logger = "0.11.13"
+log = "0.4"
+common = { workspace = true }
 
 [lints]
 workspace = true

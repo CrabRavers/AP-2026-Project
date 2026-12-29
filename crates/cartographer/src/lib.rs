@@ -1,14 +1,8 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+mod actions;
+mod app;
+mod link;
+mod model;
+mod ui;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
+pub use app::{Cartographer, run};
+pub use link::{AdmiraltyEnd, CartographerEnd, channel_pair};
