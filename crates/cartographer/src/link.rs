@@ -16,14 +16,18 @@ const COMMAND_CAPACITY: usize = 64;
 /// The Cartographer's side of its two channels, handed over by the harness.
 #[derive(Debug)]
 pub struct CartographerEnd {
+    /// Channel to receive from the Admiralty
     pub from_admiralty: Receiver<AdmiraltyToCartographer>,
+    /// Channel to send to the Admiralty
     pub to_admiralty: Sender<CartographerToAdmiralty>,
 }
 
 /// The Admiralty's side of the same two channels. Used by tests and by the fake Admiralty.
 #[derive(Debug)]
 pub struct AdmiraltyEnd {
+    /// Channel to send to the cartographer
     pub to_cartographer: Sender<AdmiraltyToCartographer>,
+    /// Channel to receive from the cartographer
     pub from_cartographer: Receiver<CartographerToAdmiralty>,
 }
 

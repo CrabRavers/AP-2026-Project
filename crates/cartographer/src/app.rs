@@ -1,10 +1,12 @@
 use crate::{
+    Setup,
     actions::Action,
     link::{CartographerEnd, Inbound, Link},
     model::Model,
     ui::{self as cui, UIState},
 };
 
+/// GUI data
 pub struct Cartographer {
     model: Model,
     ui_state: UIState,
@@ -13,11 +15,12 @@ pub struct Cartographer {
 
 impl Cartographer {
     #[must_use]
-    pub fn new(cc: &eframe::CreationContext<'_>, endpoint: CartographerEnd) -> Self {
+    /// Create a new Cartographer
+    pub fn new(cc: &eframe::CreationContext<'_>, endpoint: CartographerEnd, setup: Setup) -> Self {
         cui::apply_style(&cc.egui_ctx);
         let ctx = cc.egui_ctx.clone();
         Self {
-            model: Model::new(),
+            model: Model::new(setup),
             ui_state: UIState::default(),
             link: Link::spawn(endpoint, move || ctx.request_repaint()),
         }
@@ -91,8 +94,8 @@ impl eframe::App for Cartographer {
         self.execute(actions);
     }
 }
-
-pub fn run(endpoint: CartographerEnd) -> eframe::Result {
+/// Run the window
+pub fn run(endpoint: CartographerEnd, setup: Setup) -> eframe::Result {
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1000.0, 700.0])
         .with_min_inner_size([1000.0, 700.0]);
@@ -109,7 +112,7 @@ pub fn run(endpoint: CartographerEnd) -> eframe::Result {
         native_options,
         Box::new(move |cc| {
             egui_extras::install_image_loaders(&cc.egui_ctx);
-            Ok(Box::new(Cartographer::new(cc, endpoint)))
+            Ok(Box::new(Cartographer::new(cc, endpoint, setup)))
         }),
     )
 }

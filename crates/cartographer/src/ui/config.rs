@@ -32,6 +32,5 @@ pub const SHIP_COLORS: [egui::Color32; 6] = [
     egui::Color32::from_rgb(70, 200, 210),
 ];
 /// Above this many cells on screen the water is drawn as one shape, not cell by cell.
-pub const MAX_DRAWN_CELLS: usize = 6000;
 pub const CELL_SPACING: f32 = 20.0;
 pub const CELL_RADIUS: f32 = 100.0;

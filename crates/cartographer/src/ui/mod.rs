@@ -29,7 +29,6 @@ pub enum LogTab {
 #[derive(Debug)]
 pub struct UIState {
     pub deadline_input: String,
-    pub ship_view_input: bool,
     pub selection: Option<MapSelection>,
     pub map: MapRect,
     pub show_log: bool,
@@ -42,7 +41,6 @@ impl Default for UIState {
     fn default() -> Self {
         Self {
             deadline_input: String::new(),
-            ship_view_input: false,
             selection: None,
             map: MapRect::default(),
             show_log: false,

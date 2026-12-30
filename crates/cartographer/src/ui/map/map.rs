@@ -69,13 +69,6 @@ pub fn map(ui: &mut egui::Ui, model: &Model, state: &mut UIState) {
                     let visible_rect = ui.clip_rect().expand(distance);
                     let mut clicked_cell = None;
 
-                    // ship view
-                    let views = if state.ship_view_input {
-                        model.ship_views()
-                    } else {
-                        Default::default()
-                    };
-
                     for row in -radius..=radius {
                         let y = distance * SQRT3_2 * row as f32;
                         if y < visible_rect.min.y || y > visible_rect.max.y {
@@ -94,10 +87,7 @@ pub fn map(ui: &mut egui::Ui, model: &Model, state: &mut UIState) {
                             }
 
                             let terrain = sea.terrain(cell).unwrap_or(Terrain::Clear);
-                            let stroke = match views.get(&cell).and_then(|s| s.first()) {
-                                Some(id) => egui::Stroke::new(5.0, SHIP_COLORS[usize::from(id.0) % SHIP_COLORS.len()]),
-                                None => egui::Stroke::new(2.0, egui::Color32::BLACK),
-                            };
+
                             if hex(
                                 ui,
                                 center,

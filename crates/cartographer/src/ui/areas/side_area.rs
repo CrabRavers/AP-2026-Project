@@ -36,10 +36,13 @@ pub fn side_area(ui: &mut egui::Ui, state: &mut UIState, model: &Model, actions:
 
                         ui.add_sized([available_space.x, 30.0], |ui: &mut egui::Ui| {
                             egui::ComboBox::from_id_salt("mode_input")
-                                .selected_text(mode_name(model.mode()))
+                                .selected_text(model.mode().map_or("-", mode_name))
                                 .show_ui(ui, |ui| {
                                     for mode in [TurnMode::Sequential, TurnMode::Simultaneous] {
-                                        if ui.selectable_label(model.mode() == mode, mode_name(mode)).clicked() {
+                                        if ui
+                                            .selectable_label(model.mode() == Some(mode), mode_name(mode))
+                                            .clicked()
+                                        {
                                             actions.push(Action::SetMode(mode));
                                         }
                                     }
@@ -76,7 +79,6 @@ pub fn side_area(ui: &mut egui::Ui, state: &mut UIState, model: &Model, actions:
                             }
                         });
 
-                        ui.checkbox(&mut state.ship_view_input, "Show ship views");
                         ui.checkbox(&mut state.show_log, "Show log");
                     });
 

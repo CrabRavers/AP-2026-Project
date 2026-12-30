@@ -1,19 +1,16 @@
 mod describe;
-
-use std::collections::BTreeMap;
-
-// use crate::fake_protocol::{
-//     AdmiraltyToCartographer, Cell, Direction, Event, MapSnapshot, Outcome, Params, Relayed, Report,
-//     Round, ShipId, ShipStatus, SpectatorView, TurnMode,
-// };
+pub mod map_snapshot;
 
 use common::{
-    geometry::{Cell, Direction, visible},
+    geometry::{Cell, Direction},
     messages::harness_prelude::{AdmiraltyToCartographer, Outcome, Relayed},
-    shared::{Params, Round, ShipId, TurnMode},
+    shared::{Params, Round, Seed, ShipId, TurnMode},
     views::{Event, Report, ShipStatus, SpectatorView},
+    wind::wind_at,
 };
 pub use describe::{describe_letter, describe_report, describe_ship, describe_terrain, summarize_outcome};
+
+use crate::{Setup, model::map_snapshot::MapSnapshot};
 
 pub const MIN_DEADLINE_MS: u32 = 1;
 pub const MAX_DEADLINE_MS: u32 = 600_000;
@@ -52,7 +49,7 @@ pub enum Connection {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoundEvents {
     pub round: Round,
-    pub reports: Vec<Event>,
+    pub reports: Vec<Report>,
 }
 
 /// One entry of a Ship's alliance history.
@@ -70,6 +67,8 @@ pub struct Model {
     connection: Connection,
     params: Option<Params>,
     map: Option<MapSnapshot>,
+    treasure: Option<Cell>,
+    weather_seed: Seed,
     round: Round,
     mode: Option<TurnMode>,
     view: Option<SpectatorView>,
@@ -84,19 +83,22 @@ pub struct Model {
 impl Model {
     /// An empty model, waiting for the first message.
     #[must_use]
-    pub fn new() -> Self {
+    pub fn new(setup: Setup) -> Self {
         Self {
             connection: Connection::Waiting,
             deadline_ms: Some(setup.params.round_deadline_ms),
             params: Some(setup.params),
             map: Some(setup.map),
             treasure: setup.treasure,
+            weather_seed: setup.weather_seed,
             round: 0,
             mode: None,
             view: None,
             round_events: Vec::new(),
             letters: Vec::new(),
             paused: false,
+            outcome: None,
+            dump: None,
         }
     }
 
@@ -118,7 +120,7 @@ impl Model {
     fn apply_state(
         &mut self,
         round: Round,
-        state: SpectatorView,
+        mut state: SpectatorView,
         events: Vec<Event>,
         mode: TurnMode,
         letters: Vec<Relayed>,
@@ -128,14 +130,19 @@ impl Model {
             return;
         }
         self.round = round;
-        self.mode = mode;
+        self.mode = Some(mode);
+
+        let reports = std::mem::take(&mut state.events);
         self.view = Some(state);
 
         // A repeated round replaces what the first copy contributed.
         self.round_events.retain(|r| r.round != round);
         self.letters.retain(|l| l.round != round);
         if !events.is_empty() {
-            self.round_events.push(RoundEvents { round, reports: events });
+            self.round_events.push(RoundEvents {
+                round,
+                reports: reports,
+            });
         }
         self.letters.extend(letters);
     }
@@ -177,33 +184,38 @@ impl Model {
 
     /// Scheduling mode reported by the Admiralty.
     #[must_use]
-    pub fn mode(&self) -> TurnMode {
+    pub fn mode(&self) -> Option<TurnMode> {
         self.mode
     }
 
     /// Wind of the last round received.
     #[must_use]
     pub fn wind(&self) -> Option<Direction> {
-        self.view.as_ref().map(|v| v.wind)
+        self.view.as_ref().map(|_| wind_at(self.weather_seed, self.round))
     }
 
     /// Where the Treasure lies, once a state has arrived.
     #[must_use]
     pub fn treasure(&self) -> Option<Cell> {
-        self.view.as_ref().map(|v| v.treasure)
+        self.treasure
     }
 
     /// Every Ship with its state, in identifier order.
     pub fn ships(&self) -> impl Iterator<Item = (ShipId, &ShipStatus)> {
-        self.view
-            .iter()
-            .flat_map(|v| v.ships.iter().map(|(id, status)| (*id, status)))
+        (0..6)
+            .map(ShipId)
+            .filter_map(|id| self.ship(id).map(|status| (id, status)))
     }
 
     /// State of one Ship.
     #[must_use]
     pub fn ship(&self, id: ShipId) -> Option<&ShipStatus> {
-        self.view.as_ref().and_then(|v| v.ships.get(&id))
+        self.view
+            .as_ref()?
+            .ship_views
+            .get(id)
+            .as_ref()
+            .map(|ship_view| &ship_view.ship_status)
     }
 
     /// The afloat Ship standing on `cell`, if any.
@@ -213,33 +225,6 @@ impl Model {
             ShipStatus::Afloat { position, .. } if *position == cell => Some(id),
             _ => None,
         })
-    }
-
-    /// Ships that are afloat plus the their relative cell position
-    #[must_use]
-    fn afloat_positions(&self) -> BTreeMap<ShipId, Cell> {
-        self.ships()
-            .filter_map(|(id, st)| match st {
-                ShipStatus::Afloat { position, .. } => Some((id, *position)),
-                ShipStatus::Sunk { .. } => None,
-            })
-            .collect()
-    }
-
-    // Get cell that each ship can see
-    pub fn ship_views(&self) -> BTreeMap<Cell, Vec<ShipId>> {
-        let (Some(map), Some(p)) = (self.map(), self.params()) else {
-            return BTreeMap::new();
-        };
-        let mut out: BTreeMap<Cell, Vec<ShipId>> = BTreeMap::new();
-        for (id, pos) in self.afloat_positions() {
-            for cell in pos.disc(p.vision_range) {
-                if map.contains(cell) && visible(map, pos, cell, p.vision_range) {
-                    out.entry(cell).or_default().push(id);
-                }
-            }
-        }
-        out
     }
 
     /// Events of every round
@@ -270,51 +255,28 @@ impl Model {
     pub fn alliance_history(&self, ship: ShipId) -> Vec<AllianceRecord> {
         let mut out = Vec::new();
         for entry in &self.round_events {
-            for event in &entry.reports {
-                match event {
-                    Event::AllianceFormed { proposer, accepter } if *proposer == ship || *accepter == ship => {
+            for report in &entry.reports {
+                match report.event {
+                    Event::AllianceFormed { proposer, accepter } if proposer == ship || accepter == ship => {
                         out.push(AllianceRecord {
                             round: entry.round,
-                            with: if *proposer == ship { *accepter } else { *proposer },
+                            with: if proposer == ship { accepter } else { proposer },
                             formed: true,
                             broken_by: None,
                         });
                     }
-                    Event::AllianceBroken { by, with } if *by == ship || *with == ship => {
+                    Event::AllianceBroken { by, with } if by == ship || with == ship => {
                         out.push(AllianceRecord {
                             round: entry.round,
-                            with: if *by == ship { *with } else { *by },
+                            with: if by == ship { with } else { by },
                             formed: false,
-                            broken_by: Some(*by),
+                            broken_by: Some(by),
                         });
                     }
                     _ => {}
                 }
             }
         }
-        // for entry in &self.round_events {
-        //     for report in &entry.reports {
-        //         match report.event {
-        //             Event::AllianceFormed { proposer, accepter } if proposer == ship || accepter == ship => {
-        //                 out.push(AllianceRecord {
-        //                     round: entry.round,
-        //                     with: if proposer == ship { accepter } else { proposer },
-        //                     formed: true,
-        //                     broken_by: None,
-        //                 });
-        //             }
-        //             Event::AllianceBroken { by, with } if by == ship || with == ship => {
-        //                 out.push(AllianceRecord {
-        //                     round: entry.round,
-        //                     with: if by == ship { with } else { by },
-        //                     formed: false,
-        //                     broken_by: Some(by),
-        //                 });
-        //             }
-        //             _ => {}
-        //         }
-        //     }
-        // }
         out
     }
 
