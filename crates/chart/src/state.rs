@@ -14,7 +14,7 @@ use common::{
     },
 };
 
-use crate::{generation::generate_map, params::check_params, seeds::derive};
+use crate::{generation::generate_world, params::check_params, seeds::derive};
 
 /// Struct used as our [`ValidatedAction`] type.
 ///
@@ -33,8 +33,9 @@ struct ShipAction {
 /// Holds the current state of the game and handles
 /// the randomized conflict ordering.
 struct ChartState {
-    /// Tuple containing the current map for the game and the [`Cell`] containing the treasure
-    map: (DefaultMap, Cell),
+    /// Tuple containing the current map for the game, the [`Cell`] containing
+    /// the treasure and a vector containing each island's [`Clue`]
+    map: (DefaultMap, Cell, Vec<Clue>),
 
     /// Configuration that the game is initialized with.
     ///
@@ -89,7 +90,7 @@ impl Chart for ChartState {
 
         let mut streams = derive(seed);
 
-        let map = match generate_map(params, &mut streams.generation) {
+        let map = match generate_world(params, &mut streams.generation) {
             Ok(m) => m,
             Err(e) => {
                 return Err(e);
