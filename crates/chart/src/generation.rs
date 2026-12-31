@@ -1,9 +1,12 @@
-//! Steps 3–7 of main §2.3: place the Islands' footprints, the cliffs and the rocks, check that the
-//! water is connected and choose the Treasure's cell. [`generate_map`] runs them all.
+//! Steps 3–9 of main §2.3: place the Islands' footprints, the cliffs and the rocks, check that the
+//! water is connected, choose the Treasure's cell, give each Island its Clue and check that the Clues
+//! are solvable. [`generate_world`] runs them all.
 //!
 //! Cleaned up with AI (Claude Opus 5.5) from the student's code: names, doc comments, one helper
 //! per Island.
 
+use crate::generation::clues::{check_clues, generate_clues};
+use common::clues::Clue;
 use common::conformance::{GenErrItem, GenError};
 use common::geometry::{Cell, DefaultMap, Map, Terrain};
 use common::shared::{IslandId, Params};
@@ -21,6 +24,14 @@ const MAX_ISLAND_SIZE: usize = 3;
 /// On more crowded seas an error does not prove that no valid sea exists: with 170 rocks more than
 /// half of the seeds give an error, the others a valid sea.
 const MAX_ATTEMPTS: usize = 100;
+
+/// How many worlds [`generate_world`] draws at most, when step 9 keeps failing.
+///
+/// Main §2.3 asks for a bound but does not give one: 1000 is our choice. About 74 % of the default
+/// worlds pass step 9, but only 0.9 % of those with 2 Islands on radius 6, which the conformance suite
+/// of `common` uses. There 100 attempts fail for almost half of the seeds, and 1000 for about one in
+/// ten thousand.
+const MAX_WORLDS: usize = 1000;
 
 /// The terrain of every cell of the sea while generation is still placing land and rocks.
 ///
@@ -393,10 +404,9 @@ fn place_terrain(params: &Params, rng: &mut impl Rng) -> Result<DefaultMap, GenE
 /// is drawn from the same `rng`, at most [`MAX_ATTEMPTS`] times. The same `rng` state always gives
 /// the same map and cell.
 ///
-/// `Chart::generate` passes the generation stream of [`crate::seeds::derive`], after
-/// [`crate::params::check_params`] has accepted `params`. If the Clues are not solvable (step 9), the
-/// caller calls this again with the same `rng`: it draws a new sea, which may be equal to the last
-/// one, so the caller needs its own bound. The cell is a secret: no Ship may learn it.
+/// If the Clues are not solvable (step 9), [`generate_world`] calls this again with the same `rng`: it
+/// draws a new sea, which may be equal to the last one, so [`generate_world`] has its own bound. The
+/// cell is a secret: no Ship may learn it.
 ///
 /// # Errors
 ///
@@ -410,7 +420,7 @@ fn place_terrain(params: &Params, rng: &mut impl Rng) -> Result<DefaultMap, GenE
 ///
 /// Panics if `archipelago_radius > 37836`, as [`place_terrain`] does.
 /// [`crate::params::check_params`] refuses such a radius first.
-pub(crate) fn generate_map(params: &Params, rng: &mut impl Rng) -> Result<(DefaultMap, Cell), GenError> {
+fn generate_map(params: &Params, rng: &mut impl Rng) -> Result<(DefaultMap, Cell), GenError> {
     let mut err = GenError::WaterNotConnected;
     for _ in 0..MAX_ATTEMPTS {
         let map = place_terrain(params, rng)?;
@@ -428,6 +438,44 @@ pub(crate) fn generate_map(params: &Params, rng: &mut impl Rng) -> Result<(Defau
     }
     Err(err)
 }
+
+/// Steps 3–9 of main §2.3: a sea, the Treasure's cell and one Clue per Island, solvable together.
+///
+/// The map and the cell are as [`generate_map`] gives them, the Clues as [`generate_clues`] does: the
+/// one at position `i` belongs to `IslandId(i)`. Together they pass [`check_clues`]: the Treasure's is
+/// the only water cell that satisfies them all. The same `rng` state always gives the same world.
+///
+/// A world that fails step 9 is thrown away whole, sea included, and a new one is drawn from the same
+/// `rng`, at most [`MAX_WORLDS`] times. Drawing only new Clues would not be enough: on some seas no
+/// attempt succeeds.
+///
+/// `Chart::generate` passes the generation stream of [`crate::seeds::derive`], after
+/// [`crate::params::check_params`] has accepted `params`. The cell and the Clues are secret: no Ship
+/// may learn the cell, and a Ship learns a Clue only from an Island or another Ship.
+///
+/// # Errors
+///
+/// - The error of [`generate_map`], at the first attempt where it fails: it has already retried what
+///   main §2.3 allows to retry.
+/// - [`GenError::Unsolvable`] when every attempt failed step 9. It always happens with no Islands, and
+///   in practice with one: a single Clue leaves many cells.
+///
+/// # Panics
+///
+/// Panics if `archipelago_radius > 37836`, as [`generate_map`] does.
+/// [`crate::params::check_params`] refuses such a radius first.
+pub(crate) fn generate_world(params: &Params, rng: &mut impl Rng) -> Result<(DefaultMap, Cell, Vec<Clue>), GenError> {
+    for _ in 0..MAX_WORLDS {
+        let (map, treasure) = generate_map(params, rng)?;
+        let clues = generate_clues(&map, treasure, params.island_count, rng);
+        if check_clues(&map, &clues, treasure) {
+            return Ok((map, treasure, clues));
+        }
+    }
+    Err(GenError::Unsolvable)
+}
+
+mod clues;
 
 #[cfg(test)]
 mod tests;
