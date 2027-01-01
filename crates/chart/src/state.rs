@@ -55,31 +55,13 @@ struct ChartState {
     /// Vector containing all the Islands in play.
     islands: Vec<Box<dyn Island>>,
 
-    /// Vector containing tuples representing alliance requests that have
+    /// Map containing alliance requests that have
     /// not yet been accepted or denied.
     ///
-    /// The first value in the tuple represents the ship that has initiated
-    /// the alliance request, while the second one represent the ship
+    /// The key represents the ship that has initiated
+    /// the alliance request, while the value represent the ship
     /// receiving it.
-    pending_alliance_proposals: Vec<(ShipId, ShipId)>,
-
-    /// Vector containing all 6 of the [`ShipId`] in a random order,
-    /// used to resolve conflict as per the protocol §13.2.
-    ///
-    /// The vector is initialized using a random order and is randomised to
-    /// a random permutation of itself after every round using the [`shuffle_conflict_order()`]
-    /// method.
-    conflict_order: Vec<[ShipId; 6]>,
-}
-
-impl ChartState {
-    /// Randomize the order of ships in the [`conflict_order`] vector.
-    ///
-    /// Uses a seed derived from the weather seed and the current round number
-    /// to ensure deterministic behavior.
-    fn shuffle_conflict_order(&mut self) {
-        todo!()
-    }
+    pending_alliance_proposals: BTreeMap<ShipId, ShipId>,
 }
 
 impl Chart for ChartState {
@@ -105,7 +87,6 @@ impl Chart for ChartState {
             ships: todo!(),
             islands: todo!(),
             pending_alliance_proposals: todo!(),
-            conflict_order: todo!(),
         })
     }
 
