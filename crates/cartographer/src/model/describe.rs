@@ -14,7 +14,7 @@ use common::views::{Event, Report, ShipStatus};
 fn recipients(to: &BTreeSet<ShipId>) -> String {
     match to.len() {
         0 => "?".to_owned(),
-        1 => to.iter().next().map(|id| format!("{id:?}")).unwrap_or_default(),
+        1 => to.iter().next().map_or_default(|id| format!("{id:?}")),
         _ => {
             let ids: Vec<String> = to.iter().map(|s| s.0.to_string()).collect();
             format!("Ships {}", ids.join(", "))
