@@ -15,31 +15,20 @@ pub fn top_area(ui: &mut egui::Ui, model: &Model, actions: &mut Vec<Action>) {
         |ui, _available_space, _win| {
             ui.add_enabled_ui(connected, |ui| {
                 ui.horizontal(|ui| {
-                    ui.add_space(
-                        ((ui.available_width() - INNER_MARGIN * 2.0) - total_buttons_width) / 2.0,
-                    );
-                    let play_icon =
-                        egui::Image::new(egui::include_image!("../../../assets/play.png"))
-                            .fit_to_exact_size(egui::vec2(20.0, 20.0));
-                    let play_btn = ui.add_sized(
-                        BUTTON_SIZE,
-                        egui::Button::image(play_icon).fill(PLAYMODE_BUTTON_COLOR),
-                    );
-                    let pause_icon =
-                        egui::Image::new(egui::include_image!("../../../assets/pause.png"))
-                            .fit_to_exact_size(egui::vec2(20.0, 20.0));
-                    let pause_btn = ui.add_sized(
-                        BUTTON_SIZE,
-                        egui::Button::image(pause_icon).fill(PLAYMODE_BUTTON_COLOR),
-                    );
+                    ui.add_space(((ui.available_width() - INNER_MARGIN * 2.0) - total_buttons_width) / 2.0);
+                    let play_icon = egui::Image::new(egui::include_image!("../../../assets/play.png"))
+                        .fit_to_exact_size(egui::vec2(20.0, 20.0));
+                    let play_btn =
+                        ui.add_sized(BUTTON_SIZE, egui::Button::image(play_icon).fill(PLAYMODE_BUTTON_COLOR));
+                    let pause_icon = egui::Image::new(egui::include_image!("../../../assets/pause.png"))
+                        .fit_to_exact_size(egui::vec2(20.0, 20.0));
+                    let pause_btn =
+                        ui.add_sized(BUTTON_SIZE, egui::Button::image(pause_icon).fill(PLAYMODE_BUTTON_COLOR));
                     ui.add_enabled_ui(model.is_paused(), |ui| {
-                        let step_icon =
-                            egui::Image::new(egui::include_image!("../../../assets/step.png"))
-                                .fit_to_exact_size(egui::vec2(20.0, 20.0));
-                        let step_btn = ui.add_sized(
-                            BUTTON_SIZE,
-                            egui::Button::image(step_icon).fill(PLAYMODE_BUTTON_COLOR),
-                        );
+                        let step_icon = egui::Image::new(egui::include_image!("../../../assets/step.png"))
+                            .fit_to_exact_size(egui::vec2(20.0, 20.0));
+                        let step_btn =
+                            ui.add_sized(BUTTON_SIZE, egui::Button::image(step_icon).fill(PLAYMODE_BUTTON_COLOR));
                         if step_btn.clicked() {
                             actions.push(Action::Step);
                         }

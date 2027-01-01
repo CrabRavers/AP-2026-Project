@@ -33,13 +33,9 @@ pub fn bottom_area(ui: &mut egui::Ui, state: &UIState, model: &Model) {
                         ui.colored_label(egui::Color32::LIGHT_RED, notice);
                     }
                     ui.label(
-                        egui::RichText::new(format!(
-                            "{}  |  {}",
-                            round_text(model),
-                            status_text(model)
-                        ))
-                        .size(15.0)
-                        .color(egui::Color32::WHITE),
+                        egui::RichText::new(format!("{}  |  {}", round_text(model), status_text(model)))
+                            .size(15.0)
+                            .color(egui::Color32::WHITE),
                     );
                 });
             })

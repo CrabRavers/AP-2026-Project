@@ -39,10 +39,7 @@ pub fn custom_area<R>(
         }
     }
 
-    let available_space = egui::vec2(
-        area_size[0] - INNER_MARGIN * 2.0,
-        area_size[1] - INNER_MARGIN * 2.0,
-    );
+    let available_space = egui::vec2(area_size[0] - INNER_MARGIN * 2.0, area_size[1] - INNER_MARGIN * 2.0);
 
     let out = egui::Area::new(egui::Id::unique(id))
         .fixed_pos(pos)
@@ -79,11 +76,8 @@ pub fn custom_area<R>(
     }
     mesh.add_triangle(0, 1, 2);
     mesh.add_triangle(1, 2, 3);
-    ui.layer_painter(egui::LayerId::new(
-        egui::Order::Middle,
-        egui::Id::unique((id, "bg")),
-    ))
-    .add(egui::Shape::mesh(mesh));
+    ui.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::unique((id, "bg"))))
+        .add(egui::Shape::mesh(mesh));
 
     out.inner.inner
 }

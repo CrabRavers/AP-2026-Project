@@ -3,10 +3,7 @@ use eframe::egui;
 fn hex_vertices(center: egui::Pos2, radius: f32) -> [egui::Pos2; 6] {
     std::array::from_fn(|i| {
         let angle_rad = (60.0 * (i as f32) - 30.0).to_radians();
-        egui::Pos2::new(
-            center.x + radius * angle_rad.cos(),
-            center.y + radius * angle_rad.sin(),
-        )
+        egui::Pos2::new(center.x + radius * angle_rad.cos(), center.y + radius * angle_rad.sin())
     })
 }
 
@@ -16,8 +13,7 @@ fn point_in_hex(point: egui::Pos2, vertices: &[egui::Pos2]) -> bool {
     for i in 0..vertices.len() {
         let vi = vertices[i];
         let vj = vertices[j];
-        if ((vi.y > point.y) != (vj.y > point.y))
-            && (point.x < (vj.x - vi.x) * (point.y - vi.y) / (vj.y - vi.y) + vi.x)
+        if ((vi.y > point.y) != (vj.y > point.y)) && (point.x < (vj.x - vi.x) * (point.y - vi.y) / (vj.y - vi.y) + vi.x)
         {
             inside = !inside;
         }
