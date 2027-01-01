@@ -80,7 +80,7 @@ impl eframe::App for Cartographer {
         self.save_dump();
         let mut actions: Vec<Action> = Vec::new();
 
-        cui::map::map(ui, &self.model, &mut self.ui_state);
+        cui::sea_map::map(ui, &self.model, &mut self.ui_state);
 
         cui::areas::top_area(ui, &self.model, &mut actions);
         cui::areas::side_area(ui, &mut self.ui_state, &self.model, &mut actions);
@@ -95,6 +95,10 @@ impl eframe::App for Cartographer {
     }
 }
 /// Run the window
+///
+/// # Errors
+///
+/// Returns an error if `eframe` fails to initialize or run the native window.
 pub fn run(endpoint: CartographerEnd, setup: Setup) -> eframe::Result {
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1000.0, 700.0])

@@ -7,7 +7,7 @@ use crate::ui::config::{
     CELL_RADIUS, CELL_SPACING, CLIFF_COLOR, ISLAND_COLOR, MAP_BG_COLOR, ROCK_COLOR, SELECTION_COLOR, SHIP_COLORS,
     TREASURE_COLOR, WATER_COLOR,
 };
-use crate::ui::map::hex::hex;
+use crate::ui::sea_map::hex::hex;
 use crate::ui::{MapSelection, UIState};
 
 const SQRT3_2: f32 = 0.866_025_4;
@@ -22,6 +22,7 @@ fn terrain_color(t: Terrain) -> egui::Color32 {
 }
 
 fn cell_center(cell: Cell, distance: f32) -> egui::Pos2 {
+    #[allow(clippy::cast_precision_loss)]
     egui::pos2(
         distance * (cell.q as f32 + cell.r as f32 * 0.5),
         distance * SQRT3_2 * cell.r as f32,
@@ -39,8 +40,9 @@ pub fn map(ui: &mut egui::Ui, model: &Model, state: &mut UIState) {
                 return;
             };
 
-            let radius = sea.radius() as i32;
+            let radius = i32::try_from(sea.radius()).unwrap_or(i32::MAX);
             let distance = (CELL_RADIUS * SQRT3_2) * 2.0 + CELL_SPACING;
+            #[allow(clippy::cast_precision_loss)]
             let map_size = distance * radius as f32 * 2.0;
 
             let inner_rect = egui::Rect::from_center_size(egui::pos2(0.0, 0.0), egui::vec2(map_size, map_size));
@@ -70,6 +72,7 @@ pub fn map(ui: &mut egui::Ui, model: &Model, state: &mut UIState) {
                     let mut clicked_cell = None;
 
                     for row in -radius..=radius {
+                        #[allow(clippy::cast_precision_loss)]
                         let y = distance * SQRT3_2 * row as f32;
                         if y < visible_rect.min.y || y > visible_rect.max.y {
                             continue;

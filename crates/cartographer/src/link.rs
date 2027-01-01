@@ -3,7 +3,7 @@
 //! channel drops the message, a closed one ends the bridge, and
 //! the GUI thread only ever calls non-blocking methods.
 
-use std::thread::{self, JoinHandle};
+use std::thread::{self};
 
 use common::messages::harness_prelude::{AdmiraltyToCartographer, CartographerToAdmiralty};
 use crossbeam_channel::{Receiver, Sender, TrySendError, bounded, select};
@@ -67,8 +67,8 @@ pub enum SendError {
 pub struct Link {
     inbound: Receiver<Inbound>,
     commands: Option<Sender<CartographerToAdmiralty>>,
-    #[cfg_attr(not(test), allow(dead_code, reason = "kept so tests can join the bridge"))]
-    bridge: Option<JoinHandle<()>>,
+    // #[cfg_attr(not(test), allow(dead_code, reason = "kept so tests can join the bridge"))]
+    // bridge: Option<JoinHandle<()>>,
 }
 
 impl Link {
@@ -88,7 +88,7 @@ impl Link {
         Self {
             inbound,
             commands: Some(commands),
-            bridge,
+            // bridge,
         }
     }
 

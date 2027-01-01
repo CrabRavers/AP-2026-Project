@@ -2,7 +2,9 @@ use eframe::egui;
 
 fn hex_vertices(center: egui::Pos2, radius: f32) -> [egui::Pos2; 6] {
     std::array::from_fn(|i| {
-        let angle_rad = (60.0 * (i as f32) - 30.0).to_radians();
+        #[allow(clippy::cast_possible_truncation)]
+        let i_f32 = f32::from(i as u8);
+        let angle_rad = (60.0 * i_f32 - 30.0).to_radians();
         egui::Pos2::new(center.x + radius * angle_rad.cos(), center.y + radius * angle_rad.sin())
     })
 }
@@ -38,10 +40,10 @@ pub fn hex(
             .add(egui::Shape::convex_polygon(vertices.to_vec(), fill, stroke));
     }
 
-    if let Some(pos) = click_pos {
-        if pos.distance_sq(center) <= radius * radius {
-            return point_in_hex(pos, &vertices);
-        }
+    if let Some(pos) = click_pos
+        && pos.distance_sq(center) <= radius * radius
+    {
+        return point_in_hex(pos, &vertices);
     }
 
     false

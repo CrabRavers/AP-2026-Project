@@ -20,7 +20,7 @@ pub fn show_window(ui: &mut egui::Ui, state: &mut UIState, model: &Model, action
     let title = match state.selection {
         Some(MapSelection::Ship(id)) => format!("Ship {id:?} Information"),
         Some(MapSelection::Cell(cell)) => format!("Cell {cell:?}"),
-        None => format!("No cell selected"),
+        None => "No cell selected".to_string(),
     };
 
     let win = ui.content_rect();
@@ -46,7 +46,7 @@ fn terrain_name(model: &Model, cell: Cell) -> String {
     model
         .map()
         .and_then(|m| m.terrain(cell))
-        .map_or("".to_owned(), describe_terrain)
+        .map_or(String::new(), describe_terrain)
 }
 
 fn show_land_info(ui: &mut egui::Ui, model: &Model, cell: Cell) {

@@ -1,7 +1,7 @@
 pub mod areas;
 mod config;
-pub mod map;
 pub mod panels;
+pub mod sea_map;
 pub mod shipwindow;
 mod style;
 
@@ -26,7 +26,7 @@ pub enum LogTab {
     Ships,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct UIState {
     pub deadline_input: String,
     pub selection: Option<MapSelection>,
@@ -37,20 +37,6 @@ pub struct UIState {
     pub notice: Option<String>, // user action alert
 }
 
-impl Default for UIState {
-    fn default() -> Self {
-        Self {
-            deadline_input: String::new(),
-            selection: None,
-            map: MapRect::default(),
-            show_log: false,
-            log_tab: LogTab::default(),
-            gameover_dismissed: false,
-            notice: None,
-        }
-    }
-}
-
 impl UIState {
     /// The cell to highlight on the map: the selected cell or where the selected Ship is.
     #[must_use]
@@ -58,7 +44,7 @@ impl UIState {
         match self.selection? {
             MapSelection::Cell(c) => Some(c),
             MapSelection::Ship(id) => match model.ship(id)? {
-                ShipStatus::Afloat { position, .. } => Some(position.clone()),
+                ShipStatus::Afloat { position, .. } => Some(*position),
                 ShipStatus::Sunk { .. } => None,
             },
         }

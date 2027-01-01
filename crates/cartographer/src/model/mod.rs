@@ -114,14 +114,14 @@ impl Model {
             mode,
             letters,
         } = msg;
-        self.apply_state(round, state, events, mode, letters);
+        self.apply_state(round, state, &events, mode, letters);
     }
 
     fn apply_state(
         &mut self,
         round: Round,
         mut state: SpectatorView,
-        events: Vec<Event>,
+        events: &[Event],
         mode: TurnMode,
         letters: Vec<Relayed>,
     ) {
@@ -139,10 +139,7 @@ impl Model {
         self.round_events.retain(|r| r.round != round);
         self.letters.retain(|l| l.round != round);
         if !events.is_empty() {
-            self.round_events.push(RoundEvents {
-                round,
-                reports: reports,
-            });
+            self.round_events.push(RoundEvents { round, reports });
         }
         self.letters.extend(letters);
     }

@@ -30,7 +30,7 @@ fn describe_answer(answer: &IslandResponse) -> String {
         IslandResponse::Refused => "refused".to_owned(),
         IslandResponse::Wait(n) => format!("asked to wait at least {n} rounds"),
         IslandResponse::NothingMore => "has nothing more to offer".to_owned(),
-        _ => "".to_owned(),
+        _ => String::new(),
     }
 }
 
@@ -157,7 +157,7 @@ pub fn summarize_outcome(outcome: &Outcome, round: u32) -> OutcomeSummary {
             rows: rank(ranking),
         },
         _ => OutcomeSummary {
-            headline: format!("Game ended"),
+            headline: "Game ended".to_string(),
             rows: Vec::new(),
         },
     }

@@ -2,6 +2,7 @@ use eframe::egui;
 
 use crate::ui::config::{GRADIENT_END, GRADIENT_START, INNER_MARGIN};
 
+#[derive(Copy, Clone)]
 pub enum AnchorSide {
     Top,
     Bottom,
@@ -45,12 +46,11 @@ pub fn custom_area<R>(
         .fixed_pos(pos)
         .order(egui::Order::Foreground)
         .show(ui, |ui| {
-            let inner = egui::Frame::NONE.inner_margin(INNER_MARGIN).show(ui, |ui| {
+            egui::Frame::NONE.inner_margin(INNER_MARGIN).show(ui, |ui| {
                 ui.set_width(area_size[0]);
                 ui.set_height(area_size[1]);
                 add_contents(ui, &available_space, &win)
-            });
-            inner
+            })
         });
     let rect = out.response.rect;
     let mut mesh = egui::Mesh::default();
