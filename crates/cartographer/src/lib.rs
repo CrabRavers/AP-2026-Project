@@ -1,3 +1,6 @@
+#![deny(unsafe_code)]
+#![deny(clippy::pedantic)]
+
 //! The Cartographer: a privileged spectator that draws the Archipelago and
 //! drives the game (pause, resume, step, change mode or deadline, expire a
 //! turn, dump).
