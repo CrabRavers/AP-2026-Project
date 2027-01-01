@@ -34,37 +34,61 @@ Rules:
 
 ## Part 2: the properties
 
-The student writes the code. This plan says what each property must guarantee and which bugs it must
-catch, not how to write it.
+The student asked AI to write the code ("lgtm, implement them"). This plan says what each property must
+guarantee and which bugs it must catch.
 
-### What is missing
+### What the first version missed
 
-| Property of §10.5 | Any seed and params (proptest) | Fixed params only |
-|---|---|---|
-| Generation, steps 3–7 | D1, D2, L8 | |
-| Generation: every world is solvable | **missing** | E1, E2 |
-| All of it with no cliffs, no rocks, or absurdly many | steps 3–5 only (D2) | E1, E4 |
-| Soundness: every Clue holds for the Treasure | **missing** | C1, E1 |
-| Sufficiency: one water cell left, as many Clues as Islands | **missing** | E1, E2 |
-| Determinism: the same seed gives the same world | **missing** | F1, L7, C5, E5 |
+The first version of this plan had three properties: valid worlds, any params, same seed. The student
+asked whether they cover every case of the issue. They do not: with 37 bugs inserted one at a time in
+a copy, they let 11 through.
 
-So everything new goes in `tests/world.rs`, on `generate_world`. No production code changes.
+| Gap | Why the three missed it |
+|---|---|
+| a false `Beyond`, `HalfPlane` or `Nearer` | `generate_world` throws away a world with a false Clue and tries again, so the world it returns is always sound. Soundness must be tested on the Clues *before* the check |
+| the check does not look at which cell is left | same reason: it only shows when `check_clues` is asked directly |
+| an exact fit refused, fewer rocks than asked, the wrong item in the error | any error was accepted, without asking whether it was the right one |
+| an error that changes from run to run | determinism was tried only on params that succeed |
+| a generator that ignores the seed, or half of it | it gives the same world twice, so "same seed" passes |
 
-### The three properties
+### The six properties
 
-| # | Params | Guarantee |
-|---|---|---|
-| P1 | with room to spare, at least 3 Islands | `generate_world` succeeds, and the world keeps every rule of generation, soundness and sufficiency |
-| P2 | anything on a small sea, mostly impossible | never panics and always returns. A world obeys the same rules as in P1; a failure is `CantPlace`, `WaterNotConnected` or `Unsolvable` |
-| P3 | as P1 | the same game seed, through `seeds::derive`, gives the same map, Treasure and Clues twice |
+P1–P4 go in `tests/world.rs`, P5 in `tests/clues.rs`, where `sea_with_clues` already builds its input, P6
+in `tests/terrain.rs`. No production code changes.
 
-- `assert_valid_world` already checks every rule of P1, with oracles that do not use the code under
-  test. Soundness and sufficiency are not separate properties: each would generate the same worlds
-  again, and the failure message already names the rule that broke.
-- P1 and P2 stay apart for the reason given in D1: most absurd params fail, so rules checked only on
-  success would check little.
+| # | Tests | Params | Guarantee |
+|---|---|---|---|
+| P1 | `generate_world` | with room to spare, at least 3 Islands | it succeeds, and the world keeps every rule of generation, soundness and sufficiency |
+| P2 | `generate_world` | anything on a small sea | it never panics and always returns. A world obeys the same rules as in P1; a failure is `CantPlace`, `WaterNotConnected` or `Unsolvable` |
+| P3 | `generate_world` | those of P1 and those of P2 | the same game seed, through `seeds::derive`, gives the same result twice, errors included |
+| P4 | `generate_world` | as P1 | two game seeds that differ in one bit, any of the 64, give different worlds |
+| P5 | `generate_clues`, `check_clues` | any sea with room to spare, 0–2 Islands included | every draw gives one Clue per Island, all different, true and tight, even when the world is not solvable. `check_clues` agrees with a direct count, for the Treasure's cell and for other cells |
+| P6 | `place_terrain` | no Islands, counts around the number of allowed cells | it succeeds exactly when cliffs plus rocks fit; otherwise the error names the first item that does not |
+
+- `assert_valid_world` and `assert_valid_clues` already check the rules of P1, P2 and P5, and
+  `cells_left` is the direct count.
+- P6 has no Islands because only then the capacity is an exact number: the allowed cells for the
+  cliffs, those left for the rocks.
 - Zero cliffs and zero rocks must be drawn on purpose, also both together. In a plain range up to 55
   they almost never come up.
+
+### Every case the issue asks for
+
+| §10.5 and the issue | Any seed and params |
+|---|---|
+| Water connected by clear water alone | P1, P2 (L8) |
+| Footprints do not touch, no cliff touches one | P1, P2 (D1, D2, L8) |
+| Treasure on clear water, away from land and corners | P1, P2 (L8) |
+| Corners clear, nothing on them or next to them | P1, P2, P6 (D1, D2, L8) |
+| Every world passes the solvability check | P1, P2 |
+| No cliffs and no rocks | P1–P6 |
+| Absurdly many of both | P2, P3, P6 (D2) |
+| Soundness: every Clue holds for the Treasure | P5 before the check, P1 after it |
+| Sufficiency: one water cell left, as many Clues as Islands | P1, P2, P5 |
+| Determinism: the same seed twice | P3, and P4 for the opposite |
+
+In brackets, the properties that already exist. §10.1 also suggests comparing two processes: the known
+answers for seed 42 (F3, L7, E6) do it, since they were recorded by another process.
 
 ### Limits on the params, measured
 
@@ -80,30 +104,43 @@ Debug build, `generate_world`, throwaway code outside the repository.
 
 A trial of each property, 256 cases:
 
-| Property | Params tried | Time |
+| # | Params tried | Time |
 |---|---|---|
-| P1 | radius 6–12, from 3 Islands to one per 24 allowed cells, cliffs and rocks up to 1/8 each | 1.9 s (5.4 s up to radius 20) |
-| P2 | radius 0–8, 0–8 Islands, cliffs and rocks each zero, 1–20, any `u16` or the maximum | 4.3 s (0.3 s from 2 Islands up) |
-| P3 | as P1 | 2.2 s |
+| P1, P4 | radius 6–12, from 3 Islands to one per 24 allowed cells, cliffs and rocks up to 1/8 each | 2.4 s, 2.7 s |
+| P2 | radius 0–8; mostly 2–8 Islands, sometimes 0, 1 or any `u8`; cliffs and rocks each zero, up to 1/4 of the allowed cells, up to all of them, any `u16` or the maximum | 3.7 s |
+| P3 | half from P1, half from P2 | 7.2 s |
+| P5 | radius 4–12, from 0 Islands, cliffs and rocks as P1 | 1.4 s |
+| P6 | radius 0–8 | 0.1 s |
 
-- P1 and P3: radius 6 to 12 and at least 3 Islands. `sensible_params` does not fit as it is: it
-  starts at radius 3 and 0 Islands, where no world is solvable.
-- P2: radius up to 8. With 0–8 Islands the trial met all four outcomes: 23 worlds, 225 `CantPlace`,
-  1 `WaterNotConnected`, 7 `Unsolvable`. From 2 Islands up, `Unsolvable` never came up.
+- The properties run in parallel: the whole suite should go from about 5 s to about 8 s.
+- `sensible_params` starts at radius 3 and 0 Islands, where no world is solvable: it gets the radii and the
+  smallest number of Islands as arguments, and draws zero counts on purpose. D1 and L8 keep their ranges.
+- In the trial P2 gave 51 worlds (12 with no cliffs and no rocks, 10 with more than a quarter of the
+  allowed cells covered), 196 `CantPlace`, 5 `WaterNotConnected` and 4 `Unsolvable`. If a change to
+  its params loses one of these, the property has become weaker.
 
 ### Bugs to insert, one at a time
 
-Restore the file after each. At least the property named must fail.
+Tried on the trial version: all 37 are caught, and the correct code passes. These are the ones only
+one property catches, so they show whether each property written for real does its job. Restore the
+file after each.
 
-| Bug | Caught by |
+| Bug | Caught only by |
 |---|---|
-| `generate_world` returns the world without calling `check_clues` | P1 |
-| one Clue too few | P1 |
-| the radius of a `Within` one smaller: false of the Treasure | P1 |
-| `water_connectivity_check` always true | P1 |
-| the Treasure chosen among all clear cells | P1 |
-| a panic instead of the error when the rocks do not fit | P2 |
-| a generator that does not come from the seed, in any step | P3 |
+| a false `Within`, `Beyond`, `HalfPlane` or `Nearer` | P5 (P1 saw the `Within` in one run of two, when the retries ran out) |
+| `check_clues` does not look at which cell is left | P5 |
+| cliffs or rocks that fit exactly are refused | P6 |
+| fewer rocks placed when they do not all fit | P6 |
+| the error for the rocks names the cliffs | P6 |
+| the error after the last attempt depends on something other than the seed | P3 |
+| the seed is ignored, or cut to 32 bits | P4 |
+
+P1 and P2 mostly catch the same bugs: the solvability or water check skipped, the Treasure on any
+clear cell, Islands that touch, at least one rock always placed. Only P1 and P4 notice a bound of 10
+worlds, because P2 accepts `Unsolvable`.
+
+Two of the 37 pass all the tests in the repository today: the error that depends on something other
+than the seed, and the seed cut to 32 bits.
 
 ### When a property fails
 
@@ -124,7 +161,7 @@ which is another student's open work.
 
 1. `docs(agents)`: this plan
 2. `refactor(chart)`: split the tests by step
-3. `test(chart)`: P1, P2, P3
+3. `test(chart)`: P1–P6
 4. `docs(agents)`: `result.md`
 
 The local changes to `common` and `Cargo.lock` are not part of this issue: leave them out.
