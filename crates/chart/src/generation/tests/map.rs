@@ -196,7 +196,7 @@ proptest! {
     /// AI-generated (Claude Opus 5.6). Prompts: "which tests do you think are appropriate with a max
     /// coverage for that part?"; then "ok implement them".
     #[test]
-    fn sensible_params_give_a_valid_sea_with_a_treasure(params in sensible_params(), seed in any::<u64>()) {
+    fn sensible_params_give_a_valid_sea_with_a_treasure(params in sensible_params(3..=20, 0), seed in any::<u64>()) {
         assert_valid_sea(&params, seed);
     }
 }

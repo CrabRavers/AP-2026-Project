@@ -1,6 +1,9 @@
-//! E: `generate_world`, main §2.3 steps 3–9 together, as in `.agents/plans/plan-2026-12-23-005/plan.md`.
+//! `generate_world`, main §2.3 steps 3–9 together. E: fixed params, as in
+//! `.agents/plans/plan-2026-12-23-005/plan.md`. P1–P4: properties (proptest), as in
+//! `.agents/plans/plan-2027-01-01-007/plan.md`.
 
 use super::*;
+use proptest::prelude::{any, proptest};
 
 /// Asserts that `generate_world` succeeds and that the world keeps every rule of main §2.3 steps 3–9.
 ///
@@ -162,4 +165,97 @@ fn known_world_for_seed_42() {
             }
         ]
     );
+}
+
+/// Strategy for any params on a small sea, most of them impossible: radius 0–8; cliffs and rocks each
+/// zero, up to a quarter of the allowed cells, up to all of them, any `u16` or the maximum.
+///
+/// Mostly 2–8 Islands. Fewer are rarer because they cost all of the [`MAX_WORLDS`] attempts, up to 0.8 s in
+/// a debug build.
+///
+/// AI-generated (Claude Opus 5.6). Prompts: "i like the test that you have proposed, but i don't think
+/// they cover all the possible cases that this issue requires"; then "lgtm, implement them".
+fn any_small_params() -> impl Strategy<Value = Params> {
+    (0_u32..=8)
+        .prop_flat_map(|radius| {
+            let allowed = u16::try_from(allowed_cells(radius).len()).unwrap_or(u16::MAX);
+            let islands = prop_oneof![1 => 0_u8..=1, 12 => 2_u8..=8, 1 => any::<u8>()];
+            let count = || {
+                prop_oneof![
+                    2 => Just(0),
+                    3 => 0..=allowed / 4,
+                    1 => 0..=allowed,
+                    1 => any::<u16>(),
+                    1 => Just(u16::MAX),
+                ]
+            };
+            (Just(radius), islands, count(), count())
+        })
+        .prop_map(|(radius, islands, cliffs, rocks)| params(radius, islands, cliffs, rocks))
+}
+
+/// What `Chart::generate` will get from game seed `seed`: `generate_world` fed with the generation stream
+/// of [`crate::seeds::derive`].
+///
+/// AI-generated (Claude Opus 5.6). Prompts: "i like the test that you have proposed, but i don't think
+/// they cover all the possible cases that this issue requires"; then "lgtm, implement them".
+fn world_from_game_seed(seed: u64, params: &Params) -> Result<(DefaultMap, Cell, Vec<Clue>), GenError> {
+    generate_world(params, &mut crate::seeds::derive(seed).generation)
+}
+
+proptest! {
+    /// P1: for params with room to spare, at least 3 Islands and any seed, `generate_world` succeeds and the
+    /// world keeps every rule of generation, soundness and sufficiency (main §10.5).
+    ///
+    /// AI-generated (Claude Opus 5.6). Prompts: "i like the test that you have proposed, but i don't think
+    /// they cover all the possible cases that this issue requires"; then "lgtm, implement them".
+    #[test]
+    fn sensible_params_give_a_solvable_world(params in sensible_params(6..=12, 3), seed in any::<u64>()) {
+        assert_valid_world(&params, seed);
+    }
+
+    /// P2: for any params on a small sea and any seed, `generate_world` returns without panicking. A world
+    /// keeps the same rules as in P1; a failure is one of the three errors its doc comment names.
+    ///
+    /// AI-generated (Claude Opus 5.6). Prompts: "i like the test that you have proposed, but i don't think
+    /// they cover all the possible cases that this issue requires"; then "lgtm, implement them".
+    #[test]
+    fn any_params_give_a_world_or_an_error(params in any_small_params(), seed in any::<u64>()) {
+        match generate_world(&params, &mut rng(seed)) {
+            Ok(_) => assert_valid_world(&params, seed),
+            Err(GenError::CantPlace { .. } | GenError::WaterNotConnected | GenError::Unsolvable) => {}
+            Err(error) => panic!("seed {seed}, {params:?}: {error:?}"),
+        }
+    }
+
+    /// P3: the same game seed gives the same map, Treasure and Clues twice, or the same error twice (main
+    /// §10.1), for the params of P1 and those of P2.
+    ///
+    /// AI-generated (Claude Opus 5.6). Prompts: "i like the test that you have proposed, but i don't think
+    /// they cover all the possible cases that this issue requires"; then "lgtm, implement them".
+    #[test]
+    fn same_seed_same_result(
+        params in prop_oneof![sensible_params(6..=12, 3), any_small_params()],
+        seed in any::<u64>(),
+    ) {
+        assert!(
+            world_from_game_seed(seed, &params) == world_from_game_seed(seed, &params),
+            "seed {seed}, {params:?}: another result"
+        );
+    }
+
+    /// P4: two game seeds that differ in one bit, any of the 64, give different worlds.
+    ///
+    /// A generator that ignores the seed, or part of it, passes P3 but not this.
+    ///
+    /// AI-generated (Claude Opus 5.6). Prompts: "i like the test that you have proposed, but i don't think
+    /// they cover all the possible cases that this issue requires"; then "lgtm, implement them".
+    #[test]
+    fn every_bit_of_the_seed_counts(params in sensible_params(6..=12, 3), seed in any::<u64>(), bit in 0_u32..64) {
+        let other = seed ^ (1 << bit);
+        assert!(
+            world_from_game_seed(seed, &params) != world_from_game_seed(other, &params),
+            "seeds {seed} and {other}, {params:?}: same world"
+        );
+    }
 }

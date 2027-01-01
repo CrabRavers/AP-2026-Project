@@ -1,18 +1,41 @@
 //! `place_terrain`, main §2.3 steps 3–5. D: properties (proptest). E: exact boundaries and errors.
 //! F: determinism. G: randomness and what the spec allows. H: scale. As in
-//! `.agents/plans/plan-2026-12-15-003/plan.md`.
+//! `.agents/plans/plan-2026-12-15-003/plan.md`. P6: exact capacity (proptest), as in
+//! `.agents/plans/plan-2027-01-01-007/plan.md`.
 
 use super::*;
 use proptest::prelude::{any, proptest};
 
-/// Strategy for any params on a small sea: radius 0–20, every count over its whole range,
-/// 0 and the maximum included (main §10.5: "no cliffs and no rocks, and absurdly many").
+/// Strategy for absurd params on a small sea: radius 0–20, every count drawn evenly over its whole range
+/// (main §10.5: "absurdly many of both").
+///
+/// Almost none of them fit, and 0 or the exact maximum hardly ever come up: P2 and P6 draw those on purpose.
 ///
 /// AI-generated (Claude Opus 5.5). Prompt: "Ok now that i've established which test we need
 /// to implement. Implement them".
 fn any_params() -> impl Strategy<Value = Params> {
     (0_u32..=20, any::<u8>(), any::<u16>(), any::<u16>())
         .prop_map(|(radius, islands, cliffs, rocks)| params(radius, islands, cliffs, rocks))
+}
+
+/// Strategy for params with no Islands on a small sea, with counts around the number of cells they may
+/// cover: radius 0–8, cliffs up to one more than fit, rocks often none, exactly the cells left, one more,
+/// or the maximum.
+///
+/// AI-generated (Claude Opus 5.6). Prompts: "i like the test that you have proposed, but i don't think
+/// they cover all the possible cases that this issue requires"; then "lgtm, implement them".
+fn params_around_capacity() -> impl Strategy<Value = Params> {
+    (0_u32..=8)
+        .prop_flat_map(|radius| {
+            let allowed = u16::try_from(allowed_cells(radius).len()).unwrap_or(u16::MAX - 1);
+            (Just((radius, allowed)), 0..=allowed + 1)
+        })
+        .prop_flat_map(|((radius, allowed), cliffs)| {
+            let left = allowed.saturating_sub(cliffs);
+            let rocks = prop_oneof![Just(0), Just(left), Just(left + 1), 0..=allowed + 1, Just(u16::MAX)];
+            (Just(radius), Just(cliffs), rocks)
+        })
+        .prop_map(|(radius, cliffs, rocks)| params(radius, 0, cliffs, rocks))
 }
 
 proptest! {
@@ -25,7 +48,7 @@ proptest! {
     /// AI-generated (Claude Opus 5.5). Prompt: "Ok now that i've established which test we need
     /// to implement. Implement them".
     #[test]
-    fn sensible_params_give_a_valid_sea(params in sensible_params(), seed in any::<u64>()) {
+    fn sensible_params_give_a_valid_sea(params in sensible_params(3..=20, 0), seed in any::<u64>()) {
         let result = place_terrain(&params, &mut rng(seed));
         let ctx = format!("seed {seed}, {params:?}");
         let Ok(map) = result else {
@@ -46,6 +69,33 @@ proptest! {
             Ok(map) => assert_terrain_rules(&map, &params, &ctx),
             Err(error) => assert!(matches!(error, GenError::CantPlace { .. }), "{ctx}: {error:?}"),
         }
+    }
+
+    /// P6: with no Islands, `place_terrain` succeeds exactly when cliffs plus rocks are at most the
+    /// allowed cells, and the sea obeys [`assert_terrain_rules`]. Otherwise the error names the first item
+    /// that does not fit.
+    ///
+    /// Only without Islands is the capacity an exact number: a footprint blocks a random number of cells.
+    ///
+    /// AI-generated (Claude Opus 5.6). Prompts: "i like the test that you have proposed, but i don't think
+    /// they cover all the possible cases that this issue requires"; then "lgtm, implement them".
+    #[test]
+    fn capacity_without_islands_is_exact(params in params_around_capacity(), seed in any::<u64>()) {
+        let ctx = format!("seed {seed}, {params:?}");
+        let allowed = allowed_cells(params.archipelago_radius).len();
+        let (cliffs, rocks) = (usize::from(params.cliff_count), usize::from(params.rock_count));
+        let expected = if cliffs > allowed {
+            cant_place(GenErrItem::Cliff)
+        } else if cliffs + rocks > allowed {
+            cant_place(GenErrItem::Rock)
+        } else {
+            Ok(())
+        };
+        let result = place_terrain(&params, &mut rng(seed));
+        if let Ok(map) = &result {
+            assert_terrain_rules(map, &params, &ctx);
+        }
+        assert_eq!(result.map(|_| ()), expected, "{ctx}");
     }
 }
 

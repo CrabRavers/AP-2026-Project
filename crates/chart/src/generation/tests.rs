@@ -6,10 +6,11 @@
 
 use super::*;
 use common::clues::{Axis, Bound};
-use proptest::prelude::{Just, Strategy};
+use proptest::prelude::{Just, Strategy, prop_oneof};
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
 
 mod clues;
 mod grid;
@@ -69,21 +70,30 @@ fn radius_12_with_8_islands() -> Params {
     params(12, 8, 6, 12)
 }
 
-/// Strategy for params that always fit: radius 3–20, at most one Island per 24 allowed cells,
-/// at most one cliff and one rock per 8 allowed cells.
+/// Strategy for params that always fit: a radius in `radii`, from `min_islands` Islands to one per 24
+/// allowed cells, at most one cliff and one rock per 8 allowed cells.
 ///
-/// A 3-cell footprint and its neighbours block at most 12 cells, so the Islands use at most
-/// half of the allowed cells and the cliffs and rocks always find room.
+/// A footprint and its neighbours block at most 13 cells (three in a line), so the Islands leave at least
+/// 11 in 24 of the allowed cells free, and the cliffs and rocks, at most 6 in 24, always find room. No
+/// cliffs, no rocks and neither are drawn on purpose (main §10.5): a plain range would almost never give
+/// them.
+///
+/// `min_islands` must fit on the smallest radius. A test that needs a solvable world must ask for at least
+/// 3 Islands and radius 6. Many single attempts still fail there, but never all [`MAX_WORLDS`] in practice;
+/// with 2 Islands on a large sea they sometimes do, with fewer always.
 ///
 /// AI-generated (Claude Opus 5.5). Prompt: "Ok now that i've established which test we need
-/// to implement. Implement them".
-fn sensible_params() -> impl Strategy<Value = Params> {
-    (3_u32..=20)
-        .prop_flat_map(|radius| {
+/// to implement. Implement them". Arguments and zero counts added by Claude Opus 5.6. Prompts: "i like the
+/// test that you have proposed, but i don't think they cover all the possible cases that this issue
+/// requires"; then "lgtm, implement them".
+fn sensible_params(radii: RangeInclusive<u32>, min_islands: u8) -> impl Strategy<Value = Params> {
+    radii
+        .prop_flat_map(move |radius| {
             let allowed = allowed_cells(radius).len();
             let islands = u8::try_from(allowed / 24).unwrap_or(u8::MAX);
             let small = u16::try_from(allowed / 8).unwrap_or(u16::MAX);
-            (Just(radius), 0..=islands, 0..=small, 0..=small)
+            let count = || prop_oneof![1 => Just(0), 3 => 0..=small];
+            (Just(radius), min_islands..=islands, count(), count())
         })
         .prop_map(|(radius, islands, cliffs, rocks)| params(radius, islands, cliffs, rocks))
 }

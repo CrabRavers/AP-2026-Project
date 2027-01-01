@@ -1,8 +1,11 @@
 //! Main §2.3 steps 8–9. S: the solvability check. C: the Clues of a sea. As in
-//! `.agents/plans/plan-2026-12-23-005/plan.md`.
+//! `.agents/plans/plan-2026-12-23-005/plan.md`. P5: both on any sea (proptest), as in
+//! `.agents/plans/plan-2027-01-01-007/plan.md`.
 
 use super::*;
 use crate::generation::clues::{check_clues, generate_clues};
+use proptest::prelude::{any, proptest};
+use proptest::sample::Index;
 
 /// The Treasure's cell in the S tests, on a sea of radius 4.
 ///
@@ -268,4 +271,33 @@ fn same_seed_same_clues() {
         outcomes.insert(clues);
     }
     assert!(outcomes.len() > 1, "every seed gives the same Clues");
+}
+
+proptest! {
+    /// P5: on any sea with room to spare, 0–2 Islands included, every draw of Clues obeys
+    /// [`assert_valid_clues`], whether or not it settles the game. [`check_clues`] agrees with a direct
+    /// count, for the Treasure's cell and for any other.
+    ///
+    /// `generate_world` throws away a world with a false Clue and draws another, so a test on the worlds it
+    /// returns would not see the false one. The radius goes above 12, where the other tests of Clues stop:
+    /// the sea has no largest size (main §2.1).
+    ///
+    /// AI-generated (Claude Opus 5.6). Prompts: "i like the test that you have proposed, but i don't think
+    /// they cover all the possible cases that this issue requires"; then "lgtm, implement them".
+    #[test]
+    fn every_draw_of_clues_is_valid(
+        params in sensible_params(4..=20, 0),
+        seed in any::<u64>(),
+        other in any::<Index>(),
+    ) {
+        let ctx = format!("seed {seed}, {params:?}");
+        let (map, treasure, clues) = sea_with_clues(&params, seed);
+        assert_valid_clues(&map, treasure, &clues, params.island_count, &ctx);
+
+        let left = cells_left(&map, &clues);
+        let sea: Vec<Cell> = CENTRE.disc(map.radius()).collect();
+        for cell in [treasure, *other.get(&sea)] {
+            assert_eq!(check_clues(&map, &clues, cell), left == [cell], "{ctx}: {cell:?}, left {left:?}");
+        }
+    }
 }
